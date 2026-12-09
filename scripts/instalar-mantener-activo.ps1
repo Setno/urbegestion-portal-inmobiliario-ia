@@ -23,11 +23,13 @@ $accion = New-ScheduledTaskAction -Execute 'conhost.exe' `
   -WorkingDirectory $raiz
 $disparador = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $disparador.Delay = 'PT1M'   # espera 1 minuto para que la red y OneDrive estén listos
+# Además se repite cada 4 horas mientras el computador esté encendido: una vez al día no bastó.
+$repetido = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 4)
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
   -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
 
-Register-ScheduledTask -TaskName $nombre -Action $accion -Trigger $disparador -Settings $config `
-  -Description 'Consulta mínima a los proyectos de Supabase para evitar la pausa por inactividad.' -Force | Out-Null
+Register-ScheduledTask -TaskName $nombre -Action $accion -Trigger @($disparador, $repetido) -Settings $config `
+  -Description 'Consultas a los proyectos de Supabase para evitar la pausa por inactividad.' -Force -ErrorAction Stop | Out-Null
 
-Write-Host "Tarea creada: '$nombre' (se ejecuta al iniciar sesión, con 1 minuto de espera)."
+Write-Host "Tarea creada: '$nombre' (al iniciar sesión y cada 4 horas)."
 Write-Host "Registro de resultados: $raiz\_archivo\registros\mantener-activo.log"

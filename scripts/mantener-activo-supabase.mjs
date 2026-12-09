@@ -1,8 +1,10 @@
-// Mantiene activos los proyectos de Supabase del plan gratuito (que se pausan tras 7 días sin actividad).
-// Hace una consulta mínima de lectura a cada proyecto (desarrollo = cuenta B, producción = cuenta A).
+// Intenta mantener activos los proyectos de Supabase del plan gratuito, que se pausan si en los últimos 7 días
+// tienen poca actividad. Según su documentación hacen falta "unas cuantas consultas cada día": una sola al día
+// no bastó (los proyectos se pausaron igual a comienzos de diciembre de 2026).
+// https://supabase.com/docs/guides/platform/free-project-pausing
 //
 // Uso manual:   node scripts/mantener-activo-supabase.mjs
-// Automático:   scripts/instalar-mantener-activo.ps1 lo programa al iniciar sesión en Windows.
+// Automático:   scripts/instalar-mantener-activo.ps1 lo programa al iniciar sesión y cada 4 horas.
 //
 // Lee las variables del archivo indicado en cada entrada de PROYECTOS (relativo a la raíz, fuera de Git).
 // NUNCA imprime URLs ni claves: solo el nombre del entorno y el estado.
@@ -28,6 +30,8 @@ const PROYECTOS = [
 ];
 const INTENTOS = 5; // al iniciar el computador la red puede tardar en estar lista
 const ESPERA_MS = 30_000;
+const CONSULTAS = 5; // consultas por proyecto en cada ejecución
+const PAUSA_ENTRE_CONSULTAS_MS = 2_000;
 
 const carpetaLog = join(raiz, '_archivo', 'registros'); // _archivo/ está ignorada por git
 const archivoLog = join(carpetaLog, 'mantener-activo.log');
@@ -107,7 +111,17 @@ for (const proyecto of PROYECTOS) {
   }
 
   if (activo) {
-    registrar(`✓ ${entorno}: proyecto activo`);
+    let hechas = 1;
+    while (hechas < CONSULTAS) {
+      await esperar(PAUSA_ENTRE_CONSULTAS_MS);
+      try {
+        if (!(await tocarProyecto(url, key, tabla)).activo) break;
+      } catch {
+        break;
+      }
+      hechas++;
+    }
+    registrar(`✓ ${entorno}: proyecto activo (${hechas} consultas)`);
   } else {
     registrar(`✗ ${entorno}: ${motivo}. Si pasa varios días seguidos, revisa si Supabase lo pausó (botón "Restore project" en el panel).`);
     fallos++;
